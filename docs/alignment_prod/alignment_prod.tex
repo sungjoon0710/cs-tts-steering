@@ -26,7 +26,7 @@
 \section*{What was run}
 Script \texttt{scripts/realign\_prod.py} (reuses \texttt{Aligner} and \texttt{Whisper} from \texttt{scripts/realign.py}). It ran on kedi on one L40 GPU, in 7 shards of at most 1{,}000 clips, run one after another. Total time was 3\,h\,03\,min (about 1.6\,s per clip).
 \begin{enumerate}
-\item \emph{Transcript.} Clip \texttt{<utt>.wav} is matched to the row \texttt{name = <utt>.wav} of \texttt{prepared\_transcripts/masac.csv} (column \texttt{Transcript}). On the 100 pilot clips, both the transcript and the audio are identical to the pilot's.
+\item \emph{Transcript.} Clip \texttt{<utt>.wav} is matched to the row \texttt{name = <utt>.wav} of \nolinkurl{prepared_transcripts/masac.csv} (column \texttt{Transcript}). On the 100 pilot clips, both the transcript and the audio are identical to the pilot's.
 \item \emph{Whisper boundary check.} Whisper-large-v3 [3] transcribes each clip (Hindi, beam 5, mixed-script prompt). The output is romanized with uroman [4] and spelling-folded. The transcript words are then matched in order to the Whisper words (character similarity $\geq 0.6$; a word may match two joined words). A clip \emph{passes} if no transcript word is missing at the start or at the end of the line. Words missing in the middle are allowed, because they are usually Whisper errors.
 \item \emph{Method A} (passing clips only): MMS forced alignment (\texttt{torchaudio MMS\_FA} [1,\,2], \texttt{<star>} at both ends) on the clip. The new clip runs from 0.10\,s before the first word to 0.10\,s after the last. It is cut at the source format (44.1\,kHz stereo). A can only remove audio.
 \end{enumerate}
@@ -82,8 +82,6 @@ Missing word(s) at both ends & 757 & 11.7 \\
 \item \textbf{More clips may be recoverable with method C} (cut from the reassembled conversation; see the pilot report). A clip missing words at the start needs the clip before it, one missing words at the end needs the clip after it, and one missing words at both ends needs both. These neighbour clips exist for 731 of the 1{,}279 clips missing words at the start (the other 548 are the first clip of their dialogue), 309 of the 437 missing at the end, and 439 of the 757 missing at both ends. 351 of these 439 match no transcript word at all and are left out. That leaves about 1{,}128 clips (731 + 309 + 88) that C may recover, depending on how many empathetic and non-empathetic clips the 3{,}985 clips trimmed by A provide. This is an upper bound: the missing words must actually be in the neighbour clip, and some flagged clips are Whisper errors. C has not been run on these clips.
 \end{itemize}
 
-\textbf{Files.} Per-clip numbers (no text): \texttt{docs/alignment\_prod/alignment\_prod\_per\_clip.csv}. Run on kedi (audio, Whisper text and word alignments; not in git): \texttt{/local/speech/users/sp4050/outputs/align\_prod/20261206-2006\_masac\_full/}. Pilot reproduction: \texttt{.../align\_prod/20261206-2006\_pilot100\_check/}.
-
 \clearpage
 \section*{Five examples}
 Two clips drawn at random from those where A removed 3\,s or more at the start (Figure 4) or at the end (Figure 5), and three drawn at random from all trimmed clips (Figures 6--8). Same panels as the pilot report: the original clip and A on the original clip's time axis, with waveform, spectrogram with pitch, and the aligned words. Shaded \emph{‹unmatched›} = audio the aligner did not assign to the transcript; the thin shaded strips at the ends of A are its 0.1\,s padding. None of these has been checked by ear.
@@ -126,6 +124,13 @@ Fig.\ 7 & test\_37\_1 & 7.52 & 1.52 & 1.78 & 0.80 & 0 \\
 \end{figure}
 
 
+
+\section*{File availability}
+\begin{itemize}
+\item Per-clip numbers (no text), in git:\\ \nolinkurl{docs/alignment_prod/alignment_prod_per_clip.csv}
+\item Run on kedi (not in git): audio, Whisper text, word alignments, per-clip transcripts, manifest and README:\\ \nolinkurl{/local/speech/users/sp4050/outputs/align_prod/20261206-2006_masac_full/}
+\item Pilot reproduction on kedi:\\ \nolinkurl{/local/speech/users/sp4050/outputs/align_prod/20261206-2006_pilot100_check/}
+\end{itemize}
 
 \section*{References}
 \begin{enumerate}[label={[\arabic*]},leftmargin=2.2em,itemsep=2pt]
