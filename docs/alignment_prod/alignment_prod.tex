@@ -72,6 +72,18 @@ Missing word(s) at both ends & 757 & 11.7 \\
 \caption*{\textbf{Figure 3.} Whisper error against the transcript on the 3{,}985 trimmed clips, original clip vs.\ A. Left bar of each pair: median; right bar: mean with each clip's error capped at 1. Panel titles: share of clips whose error is lower, the same, or higher after trimming.}
 \end{figure}
 
+\section*{Caveats}
+\begin{itemize}
+\item \textbf{The check depends on Whisper.} Whisper is weak on Hinglish. A missing first or last word may be a Whisper error, not a bad cut; a pass only means that Whisper heard the first and last words. Mid-line words are not checked.
+\item \textbf{A pass does not guarantee a clean clip.} Extra speech (another speaker, the next turn) before or after the line does not fail the check. A removes it only if the aligner places the words correctly.
+\item \textbf{The pilot set is harder than average.} 50\% of the pilot clips pass, compared with 62\% overall.
+\item \textbf{Nobody has listened to the full-scale cuts.} The pilot listening covered only 100 clips.
+\item \textbf{Why only 6{,}458 clips were checked.} The data we work from (mk5181's deduplicated subset, \texttt{masac.csv}) consists of 6{,}476 clips with a transcript. Of these, 18 were not checked: 15 are longer than 30\,s (one Whisper window) and 3 have a transcript with no letters.
+\item \textbf{More clips may be recoverable with method C} (cut from the reassembled conversation; see the pilot report). A clip missing words at the start needs the clip before it, one missing words at the end needs the clip after it, and one missing words at both ends needs both. These neighbour clips exist for 731 of the 1{,}279 clips missing words at the start (the other 548 are the first clip of their dialogue), 309 of the 437 missing at the end, and 439 of the 757 missing at both ends. 351 of these 439 match no transcript word at all and are left out. That leaves about 1{,}128 clips (731 + 309 + 88) that C may recover, depending on how many empathetic and non-empathetic clips the 3{,}985 clips trimmed by A provide. This is an upper bound: the missing words must actually be in the neighbour clip, and some flagged clips are Whisper errors. C has not been run on these clips.
+\end{itemize}
+
+\textbf{Files.} Per-clip numbers (no text): \texttt{docs/alignment\_prod/alignment\_prod\_per\_clip.csv}. Run on kedi (audio, Whisper text and word alignments; not in git): \texttt{/local/speech/users/sp4050/outputs/align\_prod/20261206-2006\_masac\_full/}. Pilot reproduction: \texttt{.../align\_prod/20261206-2006\_pilot100\_check/}.
+
 \clearpage
 \section*{Five examples}
 Two clips drawn at random from those where A removed 3\,s or more at the start (Figure 4) or at the end (Figure 5), and three drawn at random from all trimmed clips (Figures 6--8). Same panels as the pilot report: the original clip and A on the original clip's time axis, with waveform, spectrogram with pitch, and the aligned words. Shaded \emph{‹unmatched›} = audio the aligner did not assign to the transcript; the thin shaded strips at the ends of A are its 0.1\,s padding. None of these has been checked by ear.
@@ -114,17 +126,6 @@ Fig.\ 7 & test\_37\_1 & 7.52 & 1.52 & 1.78 & 0.80 & 0 \\
 \end{figure}
 
 
-
-\section*{Caveats}
-\begin{itemize}
-\item \textbf{The check depends on Whisper.} Whisper is weak on Hinglish. A missing first or last word may be a Whisper error, not a bad cut; a pass only means that Whisper heard the first and last words. Mid-line words are not checked.
-\item \textbf{A pass does not guarantee a clean clip.} Extra speech (another speaker, the next turn) before or after the line does not fail the check. A removes it only if the aligner places the words correctly.
-\item \textbf{The pilot set is harder than average.} 50\% of the pilot clips pass, compared with 62\% overall.
-\item \textbf{Nobody has listened to the full-scale cuts.} The pilot listening covered only 100 clips.
-\item \textbf{Why only 6{,}458 clips were checked.} The data we work from (mk5181's deduplicated subset, \texttt{masac.csv}) consists of 6{,}476 clips with a transcript. Of these, 18 were not checked: 15 are longer than 30\,s (one Whisper window) and 3 have a transcript with no letters.
-\end{itemize}
-
-\textbf{Files.} Per-clip numbers (no text): \texttt{docs/alignment\_prod/alignment\_prod\_per\_clip.csv}. Run on kedi (audio, Whisper text and word alignments; not in git): \texttt{/local/speech/users/sp4050/outputs/align\_prod/20261206-2006\_masac\_full/}. Pilot reproduction: \texttt{.../align\_prod/20261206-2006\_pilot100\_check/}.
 
 \section*{References}
 \begin{enumerate}[label={[\arabic*]},leftmargin=2.2em,itemsep=2pt]
