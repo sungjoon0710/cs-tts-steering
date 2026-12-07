@@ -65,7 +65,7 @@ Missing word(s) at both ends & 757 & 11.7 \\
 
 \textbf{Aligner flags (trimmed clips).} Median mean word score is 0.64. 1{,}205 clips have at least one word with score below 0.05: the aligner could not find that word in the audio and squeezed it in somewhere. 149 clips have 3 or more such words. 285 clips have a mean word score below 0.3. Treat these as the first clips to check by ear or to drop.
 
-\textbf{Does trimming lose words?} Whisper was run again on the 3{,}985 trimmed clips, with the same settings, and both transcripts were scored against the romanized transcript (same normalization as the boundary check; CER on characters, WER on words). Trimming lowers the error: median CER goes from 0.148 to 0.129 and median WER from 0.400 to 0.364. Per clip, CER is lower after trimming in 1{,}270 clips (32\%), the same in 2{,}163 (54\%) and higher in 552 (14\%); it rises by more than 0.1 in 217 clips. A higher error can mean that A cut into a word, or that Whisper reads the shorter clip differently. These 217 clips are worth a listen. Whisper sometimes repeats a phrase many times (CER above 1 in 125 original and 62 trimmed clips, up to 221), so the means in Figure 3 cap each clip's error at 1; the uncapped means are dominated by these clips.
+\textbf{Does trimming lose words?} Whisper was run again on the 3{,}985 trimmed clips, with the same settings, and both transcripts were scored against the romanized transcript (same normalization as the boundary check; CER on characters, WER on words). Trimming lowers the error: median CER goes from 0.148 to 0.129 and median WER from 0.400 to 0.364. Per clip, CER is lower after trimming in 1{,}270 clips (32\%), the same in 2{,}163 (54\%) and higher in 552 (14\%); it rises by more than 0.1 in 217 clips. A higher error can mean that A cut into a word, or that Whisper reads the shorter clip differently. These 217 clips are worth a listen.
 
 \begin{figure}[H]\centering
 \includegraphics[width=0.85\textwidth]{fig3_cer_wer.pdf}
@@ -83,18 +83,20 @@ Missing word(s) at both ends & 757 & 11.7 \\
 \end{itemize}
 
 \clearpage
-\section*{Five examples}
-Two clips drawn at random from those where A removed 3\,s or more at the start (Figure 4) or at the end (Figure 5), and three drawn at random from all trimmed clips (Figures 6--8). Same panels as the pilot report: the original clip and A on the original clip's time axis, with waveform, spectrogram with pitch, and the aligned words. Shaded \emph{‹unmatched›} = audio the aligner did not assign to the transcript; the thin shaded strips at the ends of A are its 0.1\,s padding. None of these has been checked by ear.
+\section*{Seven examples}
+Two clips drawn at random from those where A removed 3\,s or more at the start (Figure 4) or at the end (Figure 5), three drawn at random from all trimmed clips (Figures 6--8), and two drawn at random from the 401 clips where both CER and WER rose after trimming (Figures 9 and 10). Same panels as the pilot report: the original clip and A on the original clip's time axis, with waveform, spectrogram with pitch, and the aligned words. Shaded \emph{‹unmatched›} = audio the aligner did not assign to the transcript; the thin shaded strips at the ends of A are its 0.1\,s padding. None of these has been checked by ear.
 
 \begin{tabular}{@{}l l c c c c c@{}}
 \toprule
  & Utterance & Clip (s) & Cut at start (s) & Cut at end (s) & Mean word score & Words $<$0.05 \\
 \midrule
-Fig.\ 3 & train\_875\_6 & 17.95 & 9.01 & 0.38 & 0.33 & 4 \\
-Fig.\ 4 & test\_182\_0 & 18.13 & 0.16 & 12.53 & 0.76 & 0 \\
-Fig.\ 5 & train\_831\_2 & 5.28 & 0.10 & 4.04 & 0.70 & 0 \\
-Fig.\ 6 & train\_1242\_8 & 5.20 & 1.08 & 0.90 & 0.66 & 1 \\
-Fig.\ 7 & test\_37\_1 & 7.52 & 1.52 & 1.78 & 0.80 & 0 \\
+Fig.\ 4 & train\_875\_6 & 17.95 & 9.01 & 0.38 & 0.33 & 4 \\
+Fig.\ 5 & test\_182\_0 & 18.13 & 0.16 & 12.53 & 0.76 & 0 \\
+Fig.\ 6 & train\_831\_2 & 5.28 & 0.10 & 4.04 & 0.70 & 0 \\
+Fig.\ 7 & train\_1242\_8 & 5.20 & 1.08 & 0.90 & 0.66 & 1 \\
+Fig.\ 8 & test\_37\_1 & 7.52 & 1.52 & 1.78 & 0.80 & 0 \\
+Fig.\ 9 & train\_303\_0 & 3.45 & 0.00 & 2.93 & 0.28 & 0 \\
+Fig.\ 10 & train\_406\_0 & 16.25 & 0.68 & 0.64 & 0.78 & 1 \\
 \bottomrule
 \end{tabular}
 
@@ -121,6 +123,16 @@ Fig.\ 7 & test\_37\_1 & 7.52 & 1.52 & 1.78 & 0.80 & 0 \\
 \begin{figure}[p]\centering
 \includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{test_37_1.png}
 \caption*{\textbf{Figure 8.} test\_37\_1: A removes 1.5\,s of other speech at the start and 1.8\,s at the end, including a pause and another speaker's reply.}
+\end{figure}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{train_303_0.png}
+\caption*{\textbf{Figure 9.} train\_303\_0: CER 0.00 $\to$ 0.67, WER 0.00 $\to$ 0.50. Whisper hears ``Excuse me.'' on the original and ``Give me.'' on the trimmed clip. A keeps only the first 0.52\,s; ``me'' is still voiced at the cut, and ``excuse'' has a low word score (0.11). The short clip may also simply give Whisper too little context.}
+\end{figure}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{train_406_0.png}
+\caption*{\textbf{Figure 10.} train\_406\_0: CER 0.13 $\to$ 0.16, WER 0.45 $\to$ 0.47. The only change in Whisper's output is the missing first word ``Right!''. The aligner did not find ``right'' (score 0.002) and placed it at 0.78\,s; the speech burst in the first 0.3\,s, marked unmatched, is probably the real ``right'', and A removes it.}
 \end{figure}
 
 
