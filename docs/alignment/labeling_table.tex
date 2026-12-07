@@ -1,0 +1,24 @@
+% Listening sheet table: \input by labeling_sheet.tex (printout) and alignment_methods.tex (report).
+% Each cell is a parbox centred vertically, so names, transcripts and boxes line up.
+\begingroup
+\setlength{\tabcolsep}{0pt}
+\newcommand{\lsClip}[2]{\parbox[c]{9.2cm}{\vspace{9pt}\hspace*{9pt}\textbf{#1}\\[3pt]
+  \hspace*{9pt}\parbox{8.6cm}{\small\itshape\raggedright #2}\vspace{9pt}}}
+\newcommand{\lsHead}[1]{\parbox[c]{2.3cm}{\vspace{9pt}\centering\textbf{#1}\vspace{9pt}}}
+\newcommand{\lsBox}{\parbox[c]{2.3cm}{\centering\framebox(24,24){}}}
+\begin{tabular}{|c|c|c|c|}
+\hline
+\parbox[c]{9.2cm}{\vspace{9pt}\hspace*{9pt}\textbf{Clip}\vspace{9pt}} & \lsHead{Original} & \lsHead{A} & \lsHead{B} \\
+\hline
+\lsClip{03\_train\_1440\_3}{Allergy meri naak mein hai, meri aankho mein nahi! Rang ka iske saath kya\ldots{} Just get these flowers away from me!} & \lsBox & \lsBox & \lsBox \\
+\hline
+\lsClip{06\_train\_685\_4}{Achchha, to theek hai, mai ek julab ki goli kha leta hu, fir chalna har 5-5 minute mein mere saath!} & \lsBox & \lsBox & \lsBox \\
+\hline
+\lsClip{12\_val\_205\_5}{Pata hai mujhe! Best aansu giraana award! Best sleevless blouse pehenna award! Best lambi bindhi award!} & \lsBox & \lsBox & \lsBox \\
+\hline
+\lsClip{56\_train\_1421\_3}{Antim Ghadi Yamraj Ka Aana mythologically middle class Indravardhan apparently Yamraj tabhi Aate Hain Jab middle-class log Marte Hain} & \lsBox & \lsBox & \lsBox \\
+\hline
+\lsClip{25\_train\_1251\_3}{Maan Leejie ki aap raasta hai aur Monisha bike hai. Aap let jaaiye yaha.} & \lsBox & \lsBox & \lsBox \\
+\hline
+\end{tabular}
+\endgroup
