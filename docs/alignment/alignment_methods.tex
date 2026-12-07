@@ -1,0 +1,218 @@
+\documentclass[11pt]{article}
+\usepackage[margin=0.9in]{geometry}
+\usepackage{fontspec}
+\setmainfont{Helvetica Neue}
+\usepackage{graphicx,booktabs,enumitem,float,array,caption}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,urlcolor=blue!60!black,linkcolor=black]{hyperref}
+\setlist{nosep,leftmargin=1.3em}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\title{Re-aligning MaSaC Audio Clips to Their Transcripts:\\Trimming within Utterance (A), Overall Conversation (B)\\and Reassembled Conversation (C)}
+\author{cs-tts-steering project}
+\date{November 21, 2026}
+\begin{document}
+\maketitle
+
+\section*{Headline Findings}
+\begin{itemize}
+\item \textbf{A (trim within the existing clip) helps where extra audio is the problem.} Median CER against the transcript drops from 0.21 to 0.19, and clips with CER above 0.3 drop from 38 to 28. It cannot, however, recover words the original cut left out.
+\item \textbf{B (re-align inside the full conversation) is better where we can run it, but we found full conversation audios for only 30 of the 100 clips in the CSW folder.} On those 30, B clearly outperforms A (median CER is 0.25 (original), 0.21 (A) and 0.18 (B); clips above 0.3: 13, 10 and 7). B's edge comes from recovering words that the original clip left out.
+\item \textbf{C (re-align inside the conversation reassembled from the utterance clips) brings B's gains to all 100 clips.} Median CER drops from 0.21 (original) to 0.19 (A) and 0.17 (C); clips above 0.3 drop from 38 to 28 (A) and 22 (C); clips with 3 or more missing words drop from 18 to 10. On the 30 clips where B also runs, C matches or beats it (median 0.18 vs.\ 0.17; above 0.3: 7 vs.\ 5), mainly where B's cut ran into a repeated stretch at a join (25, 71, 91). C has not been checked by ear yet, and on 3 clips its wide search window moved the line onto a neighbouring utterance (32, 50, 53).
+\item \textbf{Listening confirms B where the needed audio exists} (A and B only; C was added afterwards). In the five examples, B gave the correct line in all three clips whose missing or extra audio was inside the conversation file (06, 12, 25). It added the missing start of 12 and 25, and removed the extra speech in 06. One error: the end of 25 includes the first syllable of the next utterance (``Tha\ldots'', from ``thank\ldots'').
+\item \textbf{No method can fix a line whose audio is missing from the whole conversation.} For 03 and 56 the end of the line is in none of the utterance clips. In 56 no method changes much. In 03 the aligner still has to place the missing words, so B pulls in the previous utterance instead (CER 0.66\,$\to$\,0.78).
+\item \textbf{Two problems surfaced in listening.} (1) \emph{Repeated audio at clip boundaries}: neighbouring utterance clips overlap by 430--450\,ms, and most clips end in 45--51\,ms of noise. Stitching clips back into conversations therefore repeats audio, and adds noise, at every join. (2) \emph{Forced alignment always places every word}: when words are not in the audio, it assigns them to whatever speech is nearby (03, and the extra syllable in 25). C removes the repeats of (1); (2) remains.
+\item \textbf{Recommendation:} stitching clips as they are is not accurate enough for naturalistic TTS steering. Choose how to source the audio first: recover the conversations by post-processing, keep only clips that already contain every word (which still need their ends cleaned), or request the original conversations (options 1--3 under \emph{Clip boundaries}). C implements option 1 and scores best of the three methods; before adopting it, listen to its cuts, starting with the 10 clips it made worse. In all cases, drop or re-source 03 and 56, and treat the aligner's output as a proposal to check by ear, not as ground truth.
+\end{itemize}
+
+\section*{The three methods}
+All three use the same aligner and the same romanized MaSaC transcript (O) [1]; they differ only in which audio the aligner sees.
+
+\begin{tabular}{@{}l p{0.82\textwidth}@{}}
+\toprule
+\textbf{A} & \textbf{Trim.} Align O inside the existing clip; cut from 0.1\,s before the first word to 0.1\,s after the last. Can only remove audio. Available for all 100 clips. \\
+\textbf{B} & \textbf{Conversation.} Find the clip inside its full conversation by cross-correlation, widen by 5\,s on each side, align O there and cut. Can also add audio the old cut left out. Available for 30 clips (conversations we could find). \\
+\textbf{C} & \textbf{Reassembled conversation.} Rebuild the conversation from its utterance clips, dropping the 430--450\,ms that each clip repeats from the one before (see \emph{Clip boundaries}); then as B: locate, widen by 5\,s, align and cut. Can add audio like B, without the repeats. Available for all 100 clips. \\
+\bottomrule
+\end{tabular}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{fig0_pipeline.pdf}
+\caption*{\textbf{Figure 1.} The three pipelines (schematic). A, B and C differ only in which audio the aligner sees: the old clip as is (A), the clip located in its full conversation and widened by $\pm$5\,s (B), or the same on a conversation reassembled from the utterance clips with each repeated stretch removed (C). All three then run the same four steps with the same settings. Waveforms are illustrative, drawn to the proportions of clip 25 (4.4\,s clip at 12.8\,s in a 23.2\,s conversation); The example text is clip 03.}
+\end{figure}
+
+\textbf{Pipeline} (\texttt{scripts/realign.py}; plan in \texttt{docs/alignment\_plan.md}):
+\begin{enumerate}
+\item \emph{Locate} (B and C): FFT cross-correlation of the clip against the conversation (B) or the reassembled conversation (C). All 30 B peaks $\geq 0.98$, so every clip was found exactly. C peaks are lower (0.71--1.0), because the end of each clip is matched against the next clip's separately encoded copy of the same audio; all 100 C positions agree with the positions recorded while reassembling.
+\item \emph{Normalise} O to lowercase letters; it is already romanized, so it matches the aligner's alphabet directly.
+\item \emph{Align}: MMS forced aligner (\texttt{torchaudio} \texttt{MMS\_FA} [2,\,3]), one model for 1{,}100+ languages. A \texttt{<star>} token at each end absorbs audio that is not in the transcript (other speakers, laughter).
+\item \emph{Cut} at the original 44.1\,kHz stereo: \texttt{01\_Natural\_<SPK>\_aligned.wav}.
+\item \emph{Check}: Whisper-large-v3 [4] transcribes the clip (Hindi, mixed-script prompt); its output is romanized with uroman [5] and scored by normalised CER against O, with the same prompt and metric as the transcript report [8]. Lower is better. Whisper is weak on Hinglish, so CER is a relative measure, not ground truth.
+\end{enumerate}
+
+\section*{Results}
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{fig1_cer.pdf}
+\caption*{\textbf{Figure 2.} Left: median CER against the transcript. Right: clips still above the 0.3 threshold of the transcript report. A helps a little on all 100 clips and C helps more; on the 30 clips with full conversation, B and C both help more than A, C slightly more than B.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\textwidth]{fig2_AvsB.pdf}
+\caption*{\textbf{Figure 3.} Per-clip CER against A. Left: B on the 30 clips with full conversation. Right: C on all 100 clips. CER capped at 1.0 (97: A 8.4, B and C 0.43; 42: C 3.2; 53: C 1.5). Points below the diagonal are clips where B or C beats A. Most clips sit on the diagonal: when the old cut contained the whole line, the methods give the same clip.}
+\end{figure}
+
+A made 9 of 100 clips worse by more than 0.05 CER; these need listening before the trimmed versions are used. C made 10 worse. On three of them the $\pm$5\,s window let the aligner move the line onto a neighbouring utterance: 32 (a 1.2\,s line), 50 and 53 (CER 0.08\,$\to$\,0.67, 0.32\,$\to$\,0.88 and 0.44\,$\to$\,1.48). Two are Whisper effects: in 42 Whisper repeats one word dozens of times, and in 06 C cuts the same span as B to within 10\,ms but Whisper writes ``5-5 minute'' in Devanagari. On the 30 clips with full conversation, B and C agree within 0.05 CER on 24; C is better on 5 (03, 25, 46, 71, 91) and B on 1 (06).
+
+\textbf{Missing words.} A second measure that does not depend on Whisper: the number of transcript words the aligner cannot find in the audio (word score $<0.05$; the aligner squeezes them into the clip edge). It measures directly whether the line was cut off. A cannot change it, since trimming never adds audio, so A equals the original. B and C can.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{fig1b_missing.pdf}
+\caption*{\textbf{Figure 4.} Transcript words the aligner cannot find in the clip. A never adds audio, so it equals the original. On all 100 clips, C cuts the clips with 3 or more missing words from 18 to 10; on the 30 clips with full conversation, B and C both cut them from 8 to 3.}
+\end{figure}
+
+B cuts the clips with several missing words from 8 to 3. It recovers the words in 12, 25, 71, 85 and 97. 56 still misses 11 words, because they are not in the conversation file (10 with C). C does the same on the 30 clips and recovers words on the other 70 as well (missing words in total: 141\,$\to$\,101). One caution: 03 drops from 12 missing words to 1, but its CER gets worse. B ``found'' the words by stretching them over the previous speaker. A low count shows that the aligner placed every word, not that it placed them correctly, so it should be read together with CER.
+
+\section*{Five examples}
+Chosen before seeing results: the transcript report's boundary-error clips in its listed order, keeping the first five that have a conversation (03, 06, 12, 56, 25). Each figure stacks the original clip, A, B and C on the same conversation timeline: waveform, spectrogram with pitch (Praat's algorithms [7] via Parselmouth [6]) and aligned words. C is cut from the reassembled conversation, so its row is placed to line up with the original clip; audio it adds outside the clip appears about 0.44\,s off from B for each join crossed, the length of the repeat B contains and C does not. Shaded \emph{‹unmatched›} = audio the aligner did not assign to the transcript. CER columns are from Whisper; the last column is from listening to the original, A and B against the full conversation (C was not part of the listening).
+
+\begin{tabular}{@{}l l c c c c p{0.38\textwidth}@{}}
+\toprule
+ & Utterance & Orig. & A & B & C & Listening check \\
+\midrule
+03 & train\_1440\_3 & 0.66 & 0.64 & 0.78 & 0.68 & \emph{Not fixable.} The end of the line (after ``mein nahi!'') is in neither file. B pulls in the previous utterance, which is noisy and has repetition artifacts. \\
+06 & train\_685\_4 & 0.84 & 0.12 & 0.10 & 0.28 & \emph{Fixed by B.} Extra speech before and after the line. Both remove the speech after it, but A keeps 1.5\,s of the earlier utterance. \\
+12 & val\_205\_5 & 0.90 & 0.90 & 0.15 & 0.15 & \emph{Fixed by B.} Original starts 5\,s into the line; B adds the missing start. \\
+56 & train\_1421\_3 & 0.53 & 0.53 & 0.53 & 0.54 & \emph{Not fixable.} The phrase after ``Indravardhan'' is in neither file (clip is the last segment of the conversation); A and B barely change it. \\
+25 & train\_1251\_3 & 0.51 & 0.35 & 0.33 & 0.12 & \emph{Mostly fixed by B.} B adds 1.3\,s at the start, but its last two bursts, labelled ``yaha'', are the start of the next utterance (``Tha\ldots''). \\
+\bottomrule
+\end{tabular}
+
+C gives B's cut for 06 and 12 (06's higher CER is Whisper spelling, see Results). For 25 it ends 0.8\,s earlier than B, before the bursts that B wrongly included (not yet checked by ear). 03 and 56 remain wrong.
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{03_train_1440_3_Allergy_meri_naak_mein_hai_meri.png}
+\caption*{\textbf{Figure 5.} 03 (train\_1440\_3). The conversation file ends at the clip end, so ``rang ka iske saath kya\ldots\ just get these flowers away from me'' is not in it. A keeps those words squeezed into the last half second. B places them on the previous utterance, which is itself noisy and has repetition artifacts. C, without the repeats, also places them on the previous utterances.}
+\end{figure}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{06_train_685_4_Achchha_to_theek_hai_mai_ek.png}
+\caption*{\textbf{Figure 6.} 06 (train\_685\_4). Extra speech before and after the line. Both methods end the clip at the same point, but A starts 1.5\,s earlier than B (17.95 vs.\ 19.48\,s) and keeps part of the earlier utterance, which the aligner stretches ``achchha'' over. B removes it; listening confirms B's line is complete and clean. C cuts the same span as B.}
+\end{figure}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{12_val_205_5_Pata_hai_mujhe_Best_aansu_giraana.png}
+\caption*{\textbf{Figure 7.} 12 (val\_205\_5). The original clip starts at ``blouse'', five seconds into the line. B finds the start (``pata hai mujhe'') at 25.5\,s; listening confirms the added words are correct. C finds the same start.}
+\end{figure}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{56_train_1421_3_Antim_Ghadi_Yamraj_Ka_Aana_mythologically.png}
+\caption*{\textbf{Figure 8.} 56 (train\_1421\_3). The clip is the last segment of the conversation, and the phrase after ``Indravardhan'' is in neither file. There is not enough audio to align to, so A, B and C barely change the clip.}
+\end{figure}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{25_train_1251_3_Maan_Leejie_ki_aap_raasta_hai.png}
+\caption*{\textbf{Figure 9.} 25 (train\_1251\_3). B moves the start 1.3\,s earlier and adds the missing words. Its last two bursts, labelled ``yaha'', are actually the start of the next utterance (``Tha\ldots'', from ``thank\ldots'') and should not be in the clip. C adds the same start as B but ends where A does, before those bursts.}
+\end{figure}
+
+\section*{What listening showed}
+Each of the five examples was listened to as original, A and B, against its full conversation.
+\begin{itemize}
+\item \textbf{train\_1440\_3 (03): not fixable.} The end of the line (after ``mein nahi!'') is in neither the clip nor the conversation file. B fills the gap with the previous utterance, which is noisy and has repetition artifacts (explained in the next section).
+\item \textbf{train\_685\_4 (06): fixed by B.} Extra speech before and after the line. Both methods remove the speech after it, but A fails to cut out the earlier, unmatched utterance (it keeps 1.5\,s of it). B removes it and keeps the full line.
+\item \textbf{val\_205\_5 (12): fixed by B.} The original clip starts 5\,s into the line. B adds the missing start, and the added words are correct.
+\item \textbf{train\_1421\_3 (56): not fixable.} The clip is the last segment of the conversation, and the phrase after ``Indravardhan'' is in neither file. There is too little audio to align to, so A and B barely change the clip.
+\item \textbf{train\_1251\_3 (25): mostly fixed by B.} B adds the missing start correctly. Its last two bursts, labelled ``yaha'', are the start of the next utterance (``Tha\ldots'', from ``thank\ldots'') and should not be in the clip.
+\end{itemize}
+The aligner's main weakness is that it must place every transcript word. When a word is missing from the audio, it does not leave it out; it assigns it to nearby speech (the previous utterance in 03, the next utterance in 25). Missing words and a clip that touches the start or end of the conversation file are therefore warning signs to check by ear.
+
+\clearpage
+\section*{Five clips with no missing words: original vs.\ A}
+The five examples above are boundary errors. For contrast, these five clips belong to the 50 of 100 clips where no transcript word is missing from the audio (checked against Whisper's transcript of the original clip), so each clip should hold the whole line, plus possibly extra audio.
+
+\begin{tabular}{@{}l l c c c c c@{}}
+\toprule
+ & Utterance & Clip (s) & Cut at start (s) & Cut at end (s) & CER orig. & CER A \\
+\midrule
+80 & val\_18\_3 & 4.83 & 0.10 & 2.25 & 0.10 & 0.10 \\
+23 & train\_479\_10 & 7.45 & 0.82 & 1.22 & 0.11 & 0.08 \\
+77 & train\_1438\_2 & 5.49 & 0.08 & 1.74 & 0.09 & 0.09 \\
+54 & train\_667\_3 & 4.08 & 1.49 & 0.20 & 0.29 & 0.13 \\
+34 & train\_838\_4 & 3.29 & 0.14 & 1.28 & 0.11 & 0.11 \\
+\bottomrule
+\end{tabular}
+
+\bigskip
+In all five, A keeps every word and removes the audio around the line.
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{80_val_18_3_Thodi_jidd_karungi_to_candles_free.png}
+\caption*{\textbf{Figure 10.} 80 (val\_18\_3). The line ends at ``log'' (2.5\,s); the rest of the original clip is other speech and noise. A keeps only the line.}
+\end{figure}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{23_train_479_10_Momma_dad_ka_baki_saaman_pack.png}
+\caption*{\textbf{Figure 11.} 23 (train\_479\_10). A short burst of speech before ``momma'' and another at the clip end are not part of the line. A removes both and keeps ``momma \ldots\ chilla rahe the''.}
+\end{figure}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{77_train_1438_2_Aur_koi_bhi_daamaad_iss_tarah.png}
+\caption*{\textbf{Figure 12.} 77 (train\_1438\_2), on the conversation timeline. The line ends at ``sakata'' (8.3\,s); the clip then carries 1.7\,s of low-level noise and the start of the next speech. A cuts it after ``sakata''.}
+\end{figure}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{54_train_667_3_yah_scene_Tumne_kaun_se_serial.png}
+\caption*{\textbf{Figure 13.} 54 (train\_667\_3), on the conversation timeline. The clip opens with 1.5\,s of other sound before ``yah scene''; A removes it, and CER drops from 0.29 to 0.13.}
+\end{figure}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{34_train_838_4_Apana_watchman_bhi_same_shirt_pahanta.png}
+\caption*{\textbf{Figure 14.} 34 (train\_838\_4). The line ends at ``hai'' (1.9\,s), followed by 1.3\,s of noise and faint speech. A cuts it after ``hai''.}
+\end{figure}
+
+
+\clearpage
+\section*{Clip boundaries: repeated audio and clip-end noise}
+Follow-up checks on the source audio (all 9{,}078 utterance clips; detailed measurements on random samples) explain the repetition artifacts and found a second defect at clip ends.
+
+\textbf{The conversation wavs found in the drive are not true ground-truth recordings, but stitched-together utterance clips.} Each is the utterance clips of that conversation joined end to end: bit-exact, in filename order, leaving out clips with no transcript row. Any repeat heard in a conversation wav therefore comes from the utterance clips. One conversation, test\_185, suggests the order is alphabetical by filename: joining clips 0--13 in numeric order gave the right length but different samples from 4.4\,s on, and locating each clip showed a 16.38\,s jump after clip 1, exactly the combined length of clips 10--13, which sit there (0, 1, 10, 11, 12, 13, 2, 3, \ldots). This supports, but does not prove, that every conversation wav was built this way.
+
+\textbf{Repeated audio at clip boundaries.} In manual listening we heard spurious repetitions at clip boundaries. Neighbouring utterance clips overlap: each clip starts by repeating the last 430--450\,ms of the clip before it, and this holds for almost all clips (95\% of 6{,}836 neighbouring pairs). Each clip is fine on its own, but when clips are stitched together to recover a conversation for re-cutting, every join plays that stretch twice (Figures 15 and 16).
+
+\textbf{Clip-end noise.} The last 45--51\,ms of most clips is noise rather than speech. This makes stitching worse: besides the repeat, every join carries a short burst of noise. The bleed at clip ends is not limited to mismatched clips: listening found it in clips that the transcript report did not flag, e.g.\ train\_1342\_1 and train\_145\_1.
+
+\textbf{What this changes.} Simply stitching the utterance clips together, as was done to create the 333 conversation files used for empathy detection, does not work for our purpose: naturalistic TTS steering needs accurate audio. The problems can be mitigated by post-processing, but since it is unclear how these wav files were processed in the first place, that may not be the most principled fix. There are three options:
+\begin{enumerate}[label=\textbf{Option \arabic*.},leftmargin=5.4em,itemsep=2pt]
+\item \emph{Recover the conversations.} Post-process the utterance clips (remove the repeated overlap and the end noise at each join), stitch them into recovered conversations, and re-cut the mismatched clips from those. Figures 15 and 16 show how this works on train\_1440. This is method C; its results on all 100 clips are under \emph{Results}.
+\item \emph{Filter, then clean.} Drop the clips whose line is cut off (words missing), and keep only clips that already contain every word. This is not a clean filter-and-proceed: clip-end bleed also affects clips with no flagged mismatch (e.g.\ train\_1342\_1, train\_145\_1), so the kept clips still need their ends post-processed.
+\item \emph{Get the original conversations.} Request the original audio from the MaSaC authors [1]. This could be slow, since the authors have been unresponsive, and the conversations may then need to be re-organised into our train/val/test naming.
+\end{enumerate}
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{dedup_train_1440_zoom.png}
+\caption*{\textbf{Figure 15.} The join of clips 1 and 2 in the conversation wav. Waveform, spectrogram and pitch repeat: the 450\,ms before the join is played again after it. The copies differ only by coding noise, except for the last $\sim$45\,ms of the 1st copy (just before 3.16\,s), which is clip-end noise.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.92\textwidth]{dedup_train_1440.png}
+\caption*{\textbf{Figure 16.} train\_1440 (example 03), same panels as Figures 5--9. Top: the conversation wav; each shaded pair (1st, 2nd) is the same audio played twice. Middle: the four utterance clips at their positions in the conversation wav, each with its detected overlap; yellow = the end of a clip that the next clip replays, dropped in the reassembled conversation. Bottom: the reassembled conversation, 1.38\,s shorter.}
+\end{figure}
+
+\clearpage
+\section*{Listening sheet}
+For each clip, tick the version (original, A or B) that matches its transcript most accurately.
+
+\begin{center}
+\input{labeling_table.tex}
+\end{center}
+
+\clearpage
+\section*{References}
+\begin{enumerate}[label={[\arabic*]},leftmargin=2.2em,itemsep=2pt]
+\item M.~Bedi, S.~Kumar, M.~S.~Akhtar, T.~Chakraborty. Multi-modal Sarcasm Detection and Humor Classification in Code-mixed Conversations. \emph{IEEE Transactions on Affective Computing}, 2021. (MaSaC; data at \url{https://github.com/LCS2-IIITD/MSH-COMICS})
+\item V.~Pratap, A.~Tjandra, B.~Shi, et al. Scaling Speech Technology to 1,000+ Languages. \emph{Journal of Machine Learning Research} 25(97):1--52, 2024. \href{https://arxiv.org/abs/2305.13516}{arXiv:2305.13516}
+\item J.~Hwang, M.~Hira, C.~Chen, et al. TorchAudio 2.1: Advancing Speech Recognition, Self-Supervised Learning, and Audio Processing Components for PyTorch. \emph{IEEE ASRU}, 2023. \href{https://arxiv.org/abs/2310.17864}{arXiv:2310.17864}
+\item A.~Radford, J.~W.~Kim, T.~Xu, G.~Brockman, C.~McLeavey, I.~Sutskever. Robust Speech Recognition via Large-Scale Weak Supervision. \emph{ICML}, 2023. \href{https://arxiv.org/abs/2212.04356}{arXiv:2212.04356}
+\item U.~Hermjakob, J.~May, K.~Knight. Out-of-the-Box Universal Romanization Tool uroman. \emph{ACL 2018, System Demonstrations}, 2018.
+\item Y.~Jadoul, B.~Thompson, B.~de~Boer. Introducing Parselmouth: A Python Interface to Praat. \emph{Journal of Phonetics} 71:1--15, 2018.
+\item P.~Boersma, D.~Weenink. Praat: Doing Phonetics by Computer. \url{https://www.praat.org}
+\item cs-tts-steering project. Audio Clip Boundaries and Transcription Methods for the 100 Hindi--English Listening Examples. Internal report (\texttt{docs/reports/transcript\_methods.pdf}), November 8, 2026.
+\end{enumerate}
+\end{document}

@@ -9,12 +9,16 @@ Steps (see docs/alignment_plan.md):
   6. QC: mean word score; Whisper-large-v3 normalized CER of old vs new clip
 
 Modes:
-  --mode clip          baseline statistics on the existing clips (no new audio is written)
-  --mode conversation  source = <conversations>/<utterance_id>.wav (locate, widen, align)
+  --mode stats         baseline statistics on the existing clips (steps 3, 4, 6; no new audio)
+  --mode trim          method A: source = the old clip itself; steps 3-6 (can only trim, never extend)
+  --mode conversation  method B: source = <conversations>/<dialogue_id>.wav (e.g. train_1440.wav for
+                       utterance train_1440_3); steps 1-6; utterances without a conversation are skipped
+  --mode timeline      method C: as B, but the source is the de-duplicated timeline rebuilt from the
+                       utterance clips (overlap at each join removed; see scripts/dedup_view.py):
+                       <conversations>/<folder>/00b_Timeline_<dialogue_id>_deduplicated.wav
 
-Outputs in --out: pre.TextGrid, alignments.csv, words.jsonl, config.yaml; conversation mode adds
-<folder>/<clip>_aligned.wav and post.TextGrid. Files:
-words.jsonl, config.yaml.
+Outputs in --out: <folder>/pre.TextGrid, alignments.csv, words.jsonl, config.yaml; trim and
+conversation modes add <folder>/<clip>_aligned.wav and <folder>/post.TextGrid.
 """
 import argparse
 import csv
@@ -62,6 +66,9 @@ def to_mono16k(x, sr):
 def locate(clip16, src16):
     """Offset (s) of clip inside src by FFT cross-correlation, plus normalized peak correlation."""
     a, b = clip16[0], src16[0]
+    # The reassembled conversation (timeline mode) drops the last clip's final 50 ms, so the last clip
+    # overhangs the source end: zero-pad so offsets with a short overhang are searched too.
+    b = torch.nn.functional.pad(b, (0, max(a.numel() - b.numel(), 0) + int(0.1 * SR)))
     n = a.numel() + b.numel()
     nfft = 1 << (n - 1).bit_length()
     corr = torch.fft.irfft(torch.fft.rfft(b, nfft) * torch.conj(torch.fft.rfft(a, nfft)), nfft)
@@ -174,8 +181,8 @@ def textgrid(path, dur, words, t0, label_unmatched="*"):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--items", type=Path, required=True, help="Listening_Examples_100_PT dir")
-    ap.add_argument("--mode", choices=["clip", "conversation"], default="clip")
-    ap.add_argument("--conversations", type=Path, help="dir with <utterance_id>.wav (conversation mode)")
+    ap.add_argument("--mode", choices=["stats", "trim", "conversation", "timeline"], default="stats")
+    ap.add_argument("--conversations", type=Path, help="dir with <dialogue_id>.wav (conversation mode)")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--window", type=float, default=5.0, help="s added on each side of the old span")
     ap.add_argument("--pad", type=float, default=0.10, help="s kept before first / after last word")
@@ -187,8 +194,9 @@ def main():
     ap.add_argument("--no-whisper", action="store_true")
     ap.add_argument("--limit", type=int)
     args = ap.parse_args()
-    if args.mode == "conversation" and not args.conversations:
-        ap.error("--conversations required in conversation mode")
+    if args.mode in ("conversation", "timeline") and not args.conversations:
+        ap.error("--conversations required in conversation and timeline modes")
+    wide = args.mode in ("conversation", "timeline")
 
     args.out.mkdir(parents=True, exist_ok=True)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
@@ -208,15 +216,20 @@ def main():
         t_start = time.time()
         clip, csr = sf.read(it["clip"], always_2d=True)
         clip16 = to_mono16k(clip, csr)
-        if args.mode == "clip":
+        if not wide:
             src, ssr, src16, off, peak = clip, csr, clip16, 0.0, 1.0
         else:
-            src, ssr = sf.read(args.conversations / f"{it['utterance_id']}.wav", always_2d=True)
+            dia = it['utterance_id'].rsplit('_', 1)[0]
+            conv = (args.conversations / it["folder"] / f"00b_Timeline_{dia}_deduplicated.wav"
+                    if args.mode == "timeline" else args.conversations / f"{dia}.wav")
+            if not conv.exists():
+                continue
+            src, ssr = sf.read(conv, always_2d=True)
             src16 = to_mono16k(src, ssr)
             off, peak = locate(clip16, src16)
         old = (off, off + clip16.size(1) / SR)
         win = (max(old[0] - args.window, 0.0), min(old[1] + args.window, src16.size(1) / SR)) \
-            if args.mode == "conversation" else old
+            if wide else old
         words_in = normalize_words(it["romanized"])
         seg16 = src16[:, int(win[0] * SR):int(win[1] * SR)]
         words = [dict(w, start=w["start"] + win[0], end=w["end"] + win[0]) for w in aligner(seg16, words_in)]
@@ -243,7 +256,7 @@ def main():
             flags.append("unmatched_words")
         if whisper and row["cer_old"] > args.max_cer:
             flags.append("cer_old_high")
-        if args.mode == "conversation":  # step 5: cut the new clip
+        if args.mode != "stats":  # step 5: cut the new clip
             textgrid(d / "post.TextGrid", new[1] - new[0], words, new[0])
             sf.write(d / f"{it['clip'].stem}_aligned.wav", src[int(new[0] * ssr):int(new[1] * ssr)], ssr,
                      subtype="PCM_16")
@@ -251,15 +264,19 @@ def main():
             if whisper:
                 row["whisper_new"] = whisper(src16[:, int(new[0] * SR):int(new[1] * SR)])
                 row["cer_new"] = round(cer(it["romanized"], row["whisper_new"]), 3)
-            if peak < args.min_peak:
+            if wide and peak < args.min_peak:
                 flags.append("weak_xcorr")
+            if wide and new[0] <= 0.01:
+                flags.append("touches_source_start")
+            if wide and new[1] >= src16.size(1) / SR - 0.01:
+                flags.append("touches_source_end")
             if whisper and row["cer_new"] > args.max_cer:
                 flags.append("cer_new_high")
         row["flags"] = ";".join(flags)
         rows.append(row)
         wfile.write(json.dumps(dict(utterance_id=it["utterance_id"], words=words), ensure_ascii=False) + "\n")
         wfile.flush()
-        print(f"[{n}/{len(items)}] {it['folder']} old {old[0]:.2f}-{old[1]:.2f} "
+        print(f"[{n}/{len(items)}] {it['folder']} old {old[0]:.2f}-{old[1]:.2f} new {new[0]:.2f}-{new[1]:.2f} "
               f"score {row['mean_word_score']:.2f} cer {row.get('cer_old', '-')}->{row.get('cer_new', '-')} "
               f"{row['flags']} ({time.time() - t_start:.1f}s)", flush=True)
 

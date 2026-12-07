@@ -1,0 +1,154 @@
+\documentclass[11pt]{article}
+\usepackage[margin=0.9in]{geometry}
+\usepackage{fontspec}
+\setmainfont{Helvetica Neue}
+\usepackage{graphicx,booktabs,enumitem,float,array,caption}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,urlcolor=blue!60!black,linkcolor=black]{hyperref}
+\setlist{nosep,leftmargin=1.3em}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\title{Re-cutting All MaSaC Utterance Clips to Their Transcripts:\\Whisper Boundary Check and Method A at Full Scale}
+\author{cs-tts-steering project}
+\date{December 6, 2026}
+\begin{document}
+\maketitle
+
+\section*{Headline Findings}
+\begin{itemize}
+\item \textbf{6{,}476 of the 9{,}078 utterance clips have a romanized transcript.} The other 2{,}602 were deduplicated and not transcribed, so they were not processed.
+\item \textbf{About 4 in 10 clips have a boundary problem.} Of the 6{,}458 clips we could check, 3{,}985 (61.7\%) pass the Whisper boundary check. 1{,}279 (19.8\%) are missing transcript words at the start, 437 (6.8\%) at the end, and 757 (11.7\%) at both ends.
+\item \textbf{Most of the failures are small.} 1{,}191 failing clips miss at most one word at each failing end. A single missing word may also be a Whisper error, so these counts are an upper bound on cut-off clips.
+\item \textbf{509 clips match no transcript word at all} (all counted as ``both''). The audio and the transcript probably do not belong together, or Whisper failed on the clip. Do not use them.
+\item \textbf{Method A trimmed the 3{,}985 passing clips} from 5.71\,h to 4.31\,h of audio. The median clip lost 0.12\,s at the start and 0.71\,s at the end (0.99\,s in total, 25\% of the clip). Whisper's error on the trimmed clips is lower than on the originals (median CER 0.148 $\to$ 0.129) and higher in 14\% of clips.
+\item \textbf{Sanity check.} The same code on the 100 pilot clips gives the pilot's result exactly: 50 pass (33 start, 13 end, 4 both), and the 50 cuts match the pilot's method-A cuts to the millisecond.
+\end{itemize}
+
+\section*{What was run}
+Script \texttt{scripts/realign\_prod.py} (reuses \texttt{Aligner} and \texttt{Whisper} from \texttt{scripts/realign.py}). It ran on kedi on one L40 GPU, in 7 shards of at most 1{,}000 clips, run one after another. Total time was 3\,h\,03\,min (about 1.6\,s per clip).
+\begin{enumerate}
+\item \emph{Transcript.} Clip \texttt{<utt>.wav} is matched to the row \texttt{name = <utt>.wav} of \nolinkurl{prepared_transcripts/masac.csv} (column \texttt{Transcript}). On the 100 pilot clips, both the transcript and the audio are identical to the pilot's.
+\item \emph{Whisper boundary check.} Whisper-large-v3 [3] transcribes each clip (Hindi, beam 5, mixed-script prompt). The output is romanized with uroman [4] and spelling-folded. The transcript words are then matched in order to the Whisper words (character similarity $\geq 0.6$; a word may match two joined words). A clip \emph{passes} if no transcript word is missing at the start or at the end of the line. Words missing in the middle are allowed, because they are usually Whisper errors.
+\item \emph{Method A} (passing clips only): MMS forced alignment (\texttt{torchaudio MMS\_FA} [1,\,2], \texttt{<star>} at both ends) on the clip. The new clip runs from 0.10\,s before the first word to 0.10\,s after the last. It is cut at the source format (44.1\,kHz stereo). A can only remove audio.
+\end{enumerate}
+Not checked: 15 clips longer than 30\,s (one Whisper window) and 3 clips whose transcript has no letters.
+
+\section*{Results}
+\begin{table}[H]\centering
+\begin{tabular}{@{}lrr@{}}
+\toprule
+ & Clips & \% \\
+\midrule
+Utterance clips & 9{,}078 & \\
+\quad utterance deduplicated and not transcribed & 2{,}602 & \\
+\quad with transcript & 6{,}476 & \\
+\quad\quad not checked ($>$30\,s or no letters) & 18 & \\
+\quad\quad checked by Whisper & 6{,}458 & 100.0 \\
+\midrule
+Pass (no word missing at either end) $\to$ trimmed by A & 3{,}985 & 61.7 \\
+Missing word(s) at start only & 1{,}279 & 19.8 \\
+Missing word(s) at end only & 437 & 6.8 \\
+Missing word(s) at both ends & 757 & 11.7 \\
+\quad of which no transcript word found at all & 509 & 7.9 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.72\textwidth]{fig1_edge.pdf}
+\caption*{\textbf{Figure 1.} Whisper boundary check on the 6{,}458 checked clips. Percentages are of checked clips.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{fig2_cut.pdf}
+\caption*{\textbf{Figure 2.} Audio removed by method A from the 3{,}985 trimmed clips: at the start (left) and the end (right). The end loses more than the start; this fits clips that run into the next turn (neighbouring clips overlap by $\sim$0.44\,s). 10th / 50th / 90th percentiles: start 0.00 / 0.12 / 0.97\,s, end 0.22 / 0.71 / 1.66\,s, total 0.38 / 0.99 / 2.38\,s (8 / 25 / 58\% of the clip). 1{,}984 clips lose more than 1\,s and 591 more than 2\,s. There is no limit on how much A can remove: the grey bar collects the clips that lose 5\,s or more (22 at the start, 21 at the end; up to 14\,s), where the clip holds a long stretch of other speech (examples in Figures 4 and 5). The first word starts within 0.1\,s of the clip start in 484 clips (no audio removed at the start), and the last word ends within 0.1\,s of the clip end in 159 clips.}
+\end{figure}
+
+\textbf{Aligner flags (trimmed clips).} Median mean word score is 0.64. 1{,}205 clips have at least one word with score below 0.05: the aligner could not find that word in the audio and squeezed it in somewhere. 149 clips have 3 or more such words. 285 clips have a mean word score below 0.3. Treat these as the first clips to check by ear or to drop.
+
+\textbf{Does trimming lose words?} Whisper was run again on the 3{,}985 trimmed clips, with the same settings, and both transcripts were scored against the romanized transcript (same normalization as the boundary check; CER on characters, WER on words). Trimming lowers the error: median CER goes from 0.148 to 0.129 and median WER from 0.400 to 0.364. Per clip, CER is lower after trimming in 1{,}270 clips (32\%), the same in 2{,}163 (54\%) and higher in 552 (14\%); it rises by more than 0.1 in 217 clips. A higher error can mean that A cut into a word, or that Whisper reads the shorter clip differently. These 217 clips are worth a listen.
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.85\textwidth]{fig3_cer_wer.pdf}
+\caption*{\textbf{Figure 3.} Whisper error against the transcript on the 3{,}985 trimmed clips, original clip vs.\ A. Left bar of each pair: median; right bar: mean with each clip's error capped at 1. Panel titles: share of clips whose error is lower, the same, or higher after trimming.}
+\end{figure}
+
+\section*{Caveats}
+\begin{itemize}
+\item \textbf{The check depends on Whisper.} Whisper is weak on Hinglish. A missing first or last word may be a Whisper error, not a bad cut; a pass only means that Whisper heard the first and last words. Mid-line words are not checked.
+\item \textbf{A pass does not guarantee a clean clip.} Extra speech (another speaker, the next turn) before or after the line does not fail the check. A removes it only if the aligner places the words correctly.
+\item \textbf{The pilot set is harder than average.} 50\% of the pilot clips pass, compared with 62\% overall.
+\item \textbf{Nobody has listened to the full-scale cuts.} The pilot listening covered only 100 clips.
+\item \textbf{Why only 6{,}458 clips were checked.} The data we work from (mk5181's deduplicated subset, \texttt{masac.csv}) consists of 6{,}476 clips with a transcript. Of these, 18 were not checked: 15 are longer than 30\,s (one Whisper window) and 3 have a transcript with no letters.
+\item \textbf{More clips may be recoverable with method C} (cut from the reassembled conversation; see the pilot report). A clip missing words at the start needs the clip before it, one missing words at the end needs the clip after it, and one missing words at both ends needs both. These neighbour clips exist for 731 of the 1{,}279 clips missing words at the start (the other 548 are the first clip of their dialogue), 309 of the 437 missing at the end, and 439 of the 757 missing at both ends. 351 of these 439 match no transcript word at all and are left out. That leaves about 1{,}128 clips (731 + 309 + 88) that C may recover, depending on how many empathetic and non-empathetic clips the 3{,}985 clips trimmed by A provide. This is an upper bound: the missing words must actually be in the neighbour clip, and some flagged clips are Whisper errors. C has not been run on these clips.
+\end{itemize}
+
+\clearpage
+\section*{Seven examples}
+Two clips drawn at random from those where A removed 3\,s or more at the start (Figure 4) or at the end (Figure 5), three drawn at random from all trimmed clips (Figures 6--8), and two drawn at random from the 401 clips where both CER and WER rose after trimming (Figures 9 and 10). Same panels as the pilot report: the original clip and A on the original clip's time axis, with waveform, spectrogram with pitch, and the aligned words. Shaded \emph{‹unmatched›} = audio the aligner did not assign to the transcript; the thin shaded strips at the ends of A are its 0.1\,s padding. None of these has been checked by ear.
+
+\begin{tabular}{@{}l l c c c c c@{}}
+\toprule
+ & Utterance & Clip (s) & Cut at start (s) & Cut at end (s) & Mean word score & Words $<$0.05 \\
+\midrule
+Fig.\ 4 & train\_875\_6 & 17.95 & 9.01 & 0.38 & 0.33 & 4 \\
+Fig.\ 5 & test\_182\_0 & 18.13 & 0.16 & 12.53 & 0.76 & 0 \\
+Fig.\ 6 & train\_831\_2 & 5.28 & 0.10 & 4.04 & 0.70 & 0 \\
+Fig.\ 7 & train\_1242\_8 & 5.20 & 1.08 & 0.90 & 0.66 & 1 \\
+Fig.\ 8 & test\_37\_1 & 7.52 & 1.52 & 1.78 & 0.80 & 0 \\
+Fig.\ 9 & train\_303\_0 & 3.45 & 0.00 & 2.93 & 0.28 & 0 \\
+Fig.\ 10 & train\_406\_0 & 16.25 & 0.68 & 0.64 & 0.78 & 1 \\
+\bottomrule
+\end{tabular}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{train_875_6.png}
+\caption*{\textbf{Figure 4.} train\_875\_6: 9\,s removed at the start. The clip is 18\,s long and the first 9\,s is other speech (higher pitch). The aligner puts the line in the second half, but its low mean score (0.33) and four unfound words, squeezed in near the end, mean the cut needs a listen: the repeated ``le le'' at the start of the line may begin earlier than 9\,s.}
+\end{figure}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{test_182_0.png}
+\caption*{\textbf{Figure 5.} test\_182\_0: 12.5\,s removed at the end. The line takes the first 5.5\,s of an 18\,s clip; the rest is other speakers. A keeps the line with high word scores (mean 0.76).}
+\end{figure}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{train_831_2.png}
+\caption*{\textbf{Figure 6.} train\_831\_2: a one-word line (``Indravadan!''). A removes 4\,s of silence and a short burst of other speech at the clip end.}
+\end{figure}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{train_1242_8.png}
+\caption*{\textbf{Figure 7.} train\_1242\_8: A removes 1.1\,s of a steady tone at the start (music or another voice) and a short burst at the end. ``Sweetheart'' starts right after the tone.}
+\end{figure}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{test_37_1.png}
+\caption*{\textbf{Figure 8.} test\_37\_1: A removes 1.5\,s of other speech at the start and 1.8\,s at the end, including a pause and another speaker's reply.}
+\end{figure}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{train_303_0.png}
+\caption*{\textbf{Figure 9.} train\_303\_0: CER 0.00 $\to$ 0.67, WER 0.00 $\to$ 0.50. Whisper hears ``Excuse me.'' on the original and ``Give me.'' on the trimmed clip. A keeps only the first 0.52\,s; ``me'' is still voiced at the cut, and ``excuse'' has a low word score (0.11). The short clip may also simply give Whisper too little context.}
+\end{figure}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{train_406_0.png}
+\caption*{\textbf{Figure 10.} train\_406\_0: CER 0.13 $\to$ 0.16, WER 0.45 $\to$ 0.47. The only change in Whisper's output is the missing first word ``Right!''. The aligner did not find ``right'' (score 0.002) and placed it at 0.78\,s; the speech burst in the first 0.3\,s, marked unmatched, is probably the real ``right'', and A removes it.}
+\end{figure}
+
+
+
+\section*{File availability}
+\begin{itemize}
+\item Per-clip numbers (no text), in git:\\ \nolinkurl{docs/alignment_prod/alignment_prod_per_clip.csv}
+\item Run on kedi (not in git): audio, Whisper text, word alignments, per-clip transcripts, manifest and README:\\ \nolinkurl{/local/speech/users/sp4050/outputs/align_prod/20261206-2006_masac_full/}
+\item Pilot reproduction on kedi:\\ \nolinkurl{/local/speech/users/sp4050/outputs/align_prod/20261206-2006_pilot100_check/}
+\end{itemize}
+
+\section*{References}
+\begin{enumerate}[label={[\arabic*]},leftmargin=2.2em,itemsep=2pt]
+\item V.~Pratap, A.~Tjandra, B.~Shi, et al. Scaling Speech Technology to 1,000+ Languages. \emph{JMLR} 25(97):1--52, 2024. \href{https://arxiv.org/abs/2305.13516}{arXiv:2305.13516}
+\item J.~Hwang, M.~Hira, C.~Chen, et al. TorchAudio 2.1. \emph{IEEE ASRU}, 2023. \href{https://arxiv.org/abs/2310.17864}{arXiv:2310.17864}
+\item A.~Radford, J.~W.~Kim, T.~Xu, et al. Robust Speech Recognition via Large-Scale Weak Supervision. \emph{ICML}, 2023. \href{https://arxiv.org/abs/2212.04356}{arXiv:2212.04356}
+\item U.~Hermjakob, J.~May, K.~Knight. Out-of-the-Box Universal Romanization Tool uroman. \emph{ACL 2018, System Demonstrations}, 2018.
+\end{enumerate}
+\end{document}
