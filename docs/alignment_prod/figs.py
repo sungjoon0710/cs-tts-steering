@@ -78,7 +78,8 @@ if os.path.exists('cer_wer.csv'):
     for ax, m, name in [(axs[0], 'cer', 'CER'), (axs[1], 'wer', 'WER')]:
         o, a = w[f'{m}_orig'], w[f'{m}_A']
         x = np.arange(2)
-        for k, (stat, f) in enumerate([('median', np.median), ('mean', np.mean)]):
+        # mean of per-clip error capped at 1: Whisper repetition loops give single-clip CERs above 200
+        for k, (stat, f) in enumerate([('median', np.median), ('mean', lambda v: np.mean(np.minimum(v, 1)))]):
             v = [f(o), f(a)]
             b = ax.bar(x + (k - 0.5) * 0.36, v, width=0.34, color=[GRAY, BLUE] if k == 0 else ['#e3e2dd', '#9cc0ee'],
                        label=stat)
@@ -92,12 +93,14 @@ if os.path.exists('cer_wer.csv'):
         ax.grid(axis='y', color='#ebeae6')
         ax.set_axisbelow(True)
     from matplotlib.patches import Patch
-    axs[0].legend(handles=[Patch(color=GRAY, label='median'), Patch(color='#e3e2dd', label='mean')], frameon=False,
-                  fontsize=8, title='left / right bar', title_fontsize=8)
-    fig.tight_layout()
+    fig.legend(handles=[Patch(color=GRAY, label='left bar: median'),
+                        Patch(color='#e3e2dd', label='right bar: mean (per-clip error capped at 1)')],
+               frameon=False, fontsize=8, ncol=2, loc='lower center')
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
     fig.savefig('fig3_cer_wer.pdf')
     for m in ['cer', 'wer']:
         o, a = w[f'{m}_orig'], w[f'{m}_A']
         print(f"{m}: n {len(w)} median {o.median():.3f}->{a.median():.3f} mean {o.mean():.3f}->{a.mean():.3f} "
               f"better {(a < o - 1e-9).sum()} same {(abs(a - o) < 1e-9).sum()} worse {(a > o + 1e-9).sum()} "
-              f"worse by >0.1 {(a > o + 0.1).sum()} better by >0.1 {(a < o - 0.1).sum()}")
+              f"worse by >0.1 {(a > o + 0.1).sum()} better by >0.1 {(a < o - 0.1).sum()} "
+              f"capped mean {o.clip(upper=1).mean():.3f}->{a.clip(upper=1).mean():.3f} >1: {(o > 1).sum()}->{(a > 1).sum()}")
