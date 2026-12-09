@@ -1,0 +1,10 @@
+lexical,lexical_opensmile,n
+CSW Emp,CSW Emp,694
+CSW Emp,CSW Neu,223
+CSW Neu,CSW Emp,851
+CSW Neu,CSW Neu,387
+Non-CSW Emp,Non-CSW Emp,325
+Non-CSW Emp,Non-CSW Neu,239
+Non-CSW Neu,Non-CSW Emp,478
+Non-CSW Neu,Non-CSW Neu,788
+
