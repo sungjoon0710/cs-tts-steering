@@ -51,3 +51,9 @@ HANDOFF*.md
 /docs/EVALUATION_STATUS.md
 /docs/EVALUATION_IMPLEMENTATION.md
 /docs/EVALUATION_EXPLORATORY_REVIEW.md
+
+# Local-only MaSaC transcript resources (never commit)
+resources/
+
+# Lab empathy model weights + training data (never commit)
+/finetune_roberta_1_10_24/

@@ -1,4 +1,4 @@
-"""Figures and numbers for alignment_prod.tex, from alignment_prod_per_clip.csv (numbers only, no text)."""
+"""Figures and numbers for alignment_prod.tex, from alignment_prod_per_clip.csv and empathy_confusion.csv (numbers only, no text)."""
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -79,22 +79,21 @@ if os.path.exists('cer_wer.csv'):
         o, a = w[f'{m}_orig'], w[f'{m}_A']
         x = np.arange(2)
         # mean of per-clip error capped at 1: Whisper repetition loops give single-clip CERs above 200
-        for k, (stat, f) in enumerate([('median', np.median), ('mean', lambda v: np.mean(np.minimum(v, 1)))]):
-            v = [f(o), f(a)]
-            b = ax.bar(x + (k - 0.5) * 0.36, v, width=0.34, color=[GRAY, BLUE] if k == 0 else ['#e3e2dd', '#9cc0ee'],
-                       label=stat)
+        stats = [np.median, lambda v: np.mean(np.minimum(v, 1))]
+        for k, (v_, col, lab) in enumerate([(o, GRAY, 'Original'), (a, BLUE, 'A: trimmed')]):
+            v = [f(v_) for f in stats]
+            b = ax.bar(x + (k - 0.5) * 0.36, v, width=0.34, color=col, label=lab)
             for r, y in zip(b, v):
                 ax.annotate(f'{y:.2f}', (r.get_x() + r.get_width() / 2, y), xytext=(0, 2), textcoords='offset points',
                             ha='center', fontsize=8, color=INK)
-        ax.set_xticks(x, ['Original', 'A: trimmed'])
+        ax.set_xticks(x, ['Median', 'Mean'])
         ax.set_ylabel(name)
         ax.set_title(f'{name}: better {100 * (a < o - 1e-9).mean():.0f}%, same {100 * (abs(a - o) < 1e-9).mean():.0f}%, '
                      f'worse {100 * (a > o + 1e-9).mean():.0f}%', fontsize=9, color=INK)
         ax.grid(axis='y', color='#ebeae6')
         ax.set_axisbelow(True)
     from matplotlib.patches import Patch
-    fig.legend(handles=[Patch(color=GRAY, label='left bar: median'),
-                        Patch(color='#e3e2dd', label='right bar: mean (per-clip error capped at 1)')],
+    fig.legend(handles=[Patch(color=GRAY, label='Original'), Patch(color=BLUE, label='A: trimmed')],
                frameon=False, fontsize=8, ncol=2, loc='lower center')
     fig.tight_layout(rect=(0, 0.07, 1, 1))
     fig.savefig('fig3_cer_wer.pdf')
@@ -104,3 +103,25 @@ if os.path.exists('cer_wer.csv'):
               f"better {(a < o - 1e-9).sum()} same {(abs(a - o) < 1e-9).sum()} worse {(a > o + 1e-9).sum()} "
               f"worse by >0.1 {(a > o + 0.1).sum()} better by >0.1 {(a < o - 0.1).sum()} "
               f"capped mean {o.clip(upper=1).mean():.3f}->{a.clip(upper=1).mean():.3f} >1: {(o > 1).sum()}->{(a > 1).sum()}")
+
+# Fig 5: lexical vs. lexical + openSMILE empathy labels x CSW (counts exported from the two kedi prediction runs)
+from sklearn.metrics import ConfusionMatrixDisplay
+cm = pd.read_csv('empathy_confusion.csv')
+CATS = ['CSW Emp', 'CSW Neu', 'Non-CSW Emp', 'Non-CSW Neu']
+y_lex, y_mm = np.repeat(cm.lexical, cm.n), np.repeat(cm.lexical_opensmile, cm.n)
+fig, ax = plt.subplots(figsize=(4.6, 4.2))
+disp = ConfusionMatrixDisplay.from_predictions(y_lex, y_mm, labels=CATS, values_format='d', cmap='Blues',
+                                               colorbar=False, ax=ax, text_kw={'fontsize': 8})
+N = cm.n.sum()
+for (i, j), t_ in np.ndenumerate(disp.text_):  # count and % of all clips in each cell
+    k = int(disp.confusion_matrix[i, j])
+    t_.set_text(f'{k:,}\n({100 * k / N:.1f}%)')
+ax.set_ylabel('Lexical')
+ax.set_xlabel('Lexical + openSMILE')
+ax.tick_params(labelsize=8)
+ax.tick_params(axis='x', labelrotation=30)
+plt.setp(ax.get_xticklabels(), ha='right', rotation_mode='anchor')
+fig.tight_layout()
+fig.savefig('fig5_confusion.pdf')
+agree = cm[cm.lexical == cm.lexical_opensmile].n.sum() / cm.n.sum()
+print(f"confusion: n {cm.n.sum()}, same 4-category label {agree:.3f}")

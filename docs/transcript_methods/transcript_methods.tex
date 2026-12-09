@@ -4,13 +4,13 @@
 \setmainfont{Helvetica Neue}
 \newfontfamily\dev{Kohinoor Devanagari}[Script=Devanagari]
 \usepackage{graphicx,booktabs,enumitem,float,array,caption}
-\usepackage{xcolor}
+\usepackage{xcolor,amssymb}
 \usepackage[colorlinks=true,urlcolor=blue!60!black,linkcolor=black]{hyperref}
 \setlist{nosep,leftmargin=1.3em}
 \setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
 \title{Audio Clip Boundaries and Transcription Methods\\for the 100 Hindi--English Listening Examples}
 \author{cs-tts-steering project}
-\date{November 8, 2026}
+\date{November 19, 2026}
 \begin{document}
 \maketitle
 
@@ -18,7 +18,7 @@
 \begin{itemize}
 \item \textbf{Clip boundaries are a fundamental problem for the original romanized Hindi transcripts (O).} Most (71/100) clips match direct transcription by Whisper-Large V3. The rest (29/100) are flagged with transcription problems; 16 have clip boundary errors, where the audio is cut at the wrong place (part of the line missing, or another speaker included). The rest are word errors in the transcript (7), audio that says something else (2), garbled transcripts (2) and unclear cases (2). Manual reviews of flagged clips are in Appendix A.1.
 \item \textbf{The current Devanagari transcripts (A) are the weakest version.} They were made by a simple rule-based converter (\texttt{hinlang}) from the romanized transcripts. About 40\% of Hindi words are misspelled, mostly vowel marks. This is consistent with lab members' manual listening feedback that several vowel sounds are incomplete / missing in the transcript.
-\item \textbf{The LLM conversion (B) is the most promising version.} Of the four Devanagari versions converted from the same romanized text, it is the closest to what Whisper hears in the audio, on all clips and on the clean ones. It keeps English in Latin and changes nothing but the script.
+\item \textbf{The LLM conversion (B) is the most promising version, and a Hindi-speaking listener agrees.} Of the four Devanagari versions converted from the same romanized text, it is the closest to what Whisper hears in the audio, on all clips and on the clean ones. It keeps English in Latin and changes nothing but the script. In a blind check of the five samples, a Hindi-speaking labmate chose B as a preferred version on all 5 clips (alone on 2; tied with D on 2 and with A on 1).
 \item \textbf{IndicXlit (C) does not perform as well as LLM conversion (B).} It spells long words well but gets short, common words wrong (e.g.\ \emph{ke}, \emph{to}, \emph{mai}), because it converts each word without context.
 \item \textbf{Direct transcription (D) is useful as a check, but not necessarily as a replacement.} It catches content errors in O, but it also picks up other speakers at clip edges and still writes some English in Devanagari.
 \end{itemize}
@@ -34,7 +34,7 @@
 \bottomrule
 \end{tabular}
 
-B, C, D are new. B and C use the same decision about which words are English, so they differ only in how Hindi words are spelled. Prompt for D available in Appendix A.3.
+B, C, D are new. B and C use the same decision about which words are English, so they differ only in how Hindi words are spelled. Prompt for B in Appendix A.4; prompt for D in Appendix A.3.
 
 \section*{First: many clips are not cleanly cut}
 Before comparing transcript versions, we checked whether the original romanized transcript (O) matches its audio clip at all. We ran Whisper-large-v3 on each natural clip four ways (greedy Hindi, beam-5 Hindi, beam-5 auto-language, beam-5 English, all without a prompt), took the decode closest to the transcript, and hand-reviewed the 32 clips where even the closest decode differed by more than 0.3 (see the metric definition in the next section). Each was labelled by reading the transcript against the Whisper output; no one has listened yet.
@@ -71,6 +71,25 @@ The bars show the median CER over clips. Because step 2 forgives many spelling d
 \caption*{\small\textbf{Figure 4.} What goes wrong in the current version (A), compared with a careful re-conversion. Vowel marks are the biggest problem, which fits the listener's comment that vowels sound missing in TTS output.}\end{figure}
 
 
+\section*{Human check: a Hindi speaker's preferences}
+A Hindi-speaking labmate listened to the five natural clips in Appendix A.2 and picked the version(s) that best match what is said. Versions were shown as O/A/B/C/D, without saying which method made which.
+
+\begin{center}\begin{tabular}{@{}l l c c c c@{}}
+\toprule
+\textbf{Clip} & \textbf{Chosen} & \textbf{A} & \textbf{B} & \textbf{C} & \textbf{D}\\
+\midrule
+\texttt{92\_train\_1355\_2} & B & & \checkmark & & \\
+\texttt{29\_train\_101\_5} & B, D & & \checkmark & & \checkmark\\
+\texttt{39\_train\_588\_5} & B, D & & \checkmark & & \checkmark\\
+\texttt{80\_val\_18\_3} & B & & \checkmark & & \\
+\texttt{50\_train\_1574\_0} & A, B & \checkmark & \checkmark & & \\
+\midrule
+\textbf{Times chosen} & & 1 & \textbf{5} & 0 & 2\\
+\bottomrule
+\end{tabular}\end{center}
+
+B was chosen on every clip, matching the CER comparison above. C was never chosen. D was chosen only where it agrees with B except for punctuation (29, 39); it was not chosen where it adds or changes words (92, 80, 50). A was chosen once, on the clip where it differs from B by a single vowel (\emph{akhir} vs.\ \emph{aakhir}). This is one listener on five clips, so it confirms the direction, not the size, of B's advantage.
+
 \section*{What we noticed}
 \begin{itemize}
 \item \textbf{The old converter has a few systematic bugs.} ``mein'' (in) always becomes ``main'' (I); retroflex sounds are written as plain d; final vowels are dropped (\emph{kaha} $\rightarrow$ \emph{kah}); and words are put in the wrong script whenever the automatic language tagger is wrong.
@@ -80,10 +99,32 @@ The bars show the median CER over clips. Because step 2 forgives many spelling d
 \item \textbf{Earlier high Whisper error rates were partly Whisper's fault.} Some clips scored very badly because Whisper got stuck repeating a word, not because the transcript was wrong.
 \end{itemize}
 
+\section*{Scaling B to the full transcript set}
+We applied method B to all 6{,}476 utterances in the lab's MaSaC transcript table (\texttt{masac\_transcripts.csv}), using the same instruction as the original 100-clip run, inside a Claude Code session. Every row passes the same checks as B: same number of words, and English words, punctuation and digits unchanged.
+\begin{itemize}
+\item \textbf{Same quality as the original run.} On the 100 listening clips, 84 rows are identical to the original B and 20 of 1{,}381 words differ (1.4\%). The differences are a mix: some favour the new run (\emph{usse rok} $\rightarrow$ {\dev उसे}, not {\dev उससे}), more favour the original (name spellings kept literal), and the rest are equally standard spellings ({\dev रुपये}/{\dev रुपए}). This is run-to-run variation, not a drop in quality.
+\item \textbf{One fix after the run.} \emph{daddy} was written {\dev डैडी} in 13 of 72 cases; the instruction keeps it in Latin, so these were set back to \emph{daddy}. Other words the instruction keeps in Latin (mom, momma, dad, Mr/Mrs, okay, hello) were already correct. \emph{hi} is split by meaning: the greeting stays Latin, the Hindi particle becomes {\dev ही}.
+\end{itemize}
+
+\subsection*{The corpus language tags are not a reliable reference}
+The transcript table has a per-word language tag column (\texttt{LID\_tags}: English / Hindi / Other) produced by an automatic language-ID tool. We compared it with B's choice of script for each word, on the 5{,}275 rows (81\%) where the tags line up with the words. In the remaining rows the tag count does not match the word count, and some tag lists are malformed.
+
+\begin{center}\begin{tabular}{@{}l l r p{0.4\textwidth}@{}}
+\toprule
+\textbf{LID tag} & \textbf{B wrote} & \textbf{Words} & \textbf{Typical words}\\
+\midrule
+Hindi & Devanagari & 42{,}516 & agree \\
+English & Latin & 10{,}653 & agree \\
+English & Devanagari & 4{,}271 & \emph{mai, ye, to, jab, na, or, me, hi} \\
+Hindi & Latin & 734 & \emph{mummy, signal, floor, keychain, bottle, minute, bag} \\
+\bottomrule
+\end{tabular}\end{center}
+
+They agree on 91\% of words. Where they disagree, the tagger is usually the one that is wrong: it tags short Hindi words that look like English spellings as English (\emph{to}, \emph{ye}, \emph{or} = {\dev और}, \emph{hi} = {\dev ही}; the last alone 174 times), and tags common English nouns as Hindi. These are the same tagger errors that put words in the wrong script in version A, which followed the tags. We therefore keep B's choices and do not use the tags to override them. The tags may still be useful to \emph{flag} rows for a Hindi speaker to check: rows where tagger and B disagree on a word that is not one of the known look-alike Hindi words.
+
 \section*{Recommendation}
 \begin{enumerate}
-\item We are still awaiting manual feedback from Kavya (sent Sun, Nov. 8) on the 5 transcript samples. 
-\item Tentatively leading towards adopting \textbf{B (LLM)} as the Devanagari input, after a one-time proofread by a Hindi speaker on select clips (about 1--2 hours for 100 clips).
+\item Adopt \textbf{B (LLM)} as the Devanagari input. It is closest to the audio by CER and was the Hindi-speaking listener's choice on all five samples. Save the current B output (now the \texttt{DEVANAGARI LLM INPUT} line in each \texttt{TRANSCRIPT.txt}, and the \texttt{Transcript\_Devanagari\_LLM} column for the full table) as the fixed version, and have a Hindi speaker proofread it once on select clips (about 1--2 hours for 100 clips).
 \item Use \textbf{D} only to flag clips where O may be wrong, then check those clips by ear or rule them out from the train / test set.
 \item Listen to the 29 flagged clips and fill in the Manual review column (Appendix A.1). Re-cut the clip boundary errors, fix the word errors, and re-transcribe or drop the rest.
 \end{enumerate}
@@ -91,7 +132,7 @@ The bars show the median CER over clips. Because step 2 forgives many spelling d
 \enlargethispage{3\baselineskip}
 \section*{Caveats}
 \begin{itemize}
-\item All audio-match judgments come from Whisper, which is weak on Hinglish. No one has listened yet.
+\item All audio-match judgments come from Whisper, which is weak on Hinglish. The flagged clips have not been listened to yet; the human check covers only five clips, rated by one listener.
 \item Comparing against Whisper favours standard spellings, which helps B and C regardless of what was said.
 \item D can include speech from neighbouring speakers at the clip edges.
 \end{itemize}
@@ -147,7 +188,7 @@ Folder names refer to \texttt{Listening\_Examples\_100\_PT/} on kedi (the folder
 
 
 \subsection*{A.2\quad The five samples sent for labeling}
-Natural clips were sent out to Kavya, Debasmita, and Alehsan on Sunday Nov 8th.
+Natural clips were sent out to Kavya, Debasmita, and Alehsan on Sunday Nov 8th. The listener's choice for each clip is given under its versions; the summary table is in the section ``Human check''.
 
 \subsubsection*{1.\ \texttt{92\_train\_1355\_2} (dev) --- many long vowels}
 \begin{tabular}{@{}l p{0.9\textwidth}@{}}
@@ -158,6 +199,8 @@ Natural clips were sent out to Kavya, Debasmita, and Alehsan on Sunday Nov 8th.
 \textbf{D} & {\dev माया, मैं तो कहता हूँ, अगर चैन से सोना है ना, तो उसे उठा के बाहर तेक देना चाहिए. नहीं, नहीं.}\\
 \end{tabular}
 
+\textbf{Listener's choice: B}
+
 \subsubsection*{2.\ \texttt{29\_train\_101\_5} (dev) --- retroflex sounds and ``mein''}
 \begin{tabular}{@{}l p{0.9\textwidth}@{}}
 \textbf{O} & {\dev Jis ke mukaabale meri momma, baajre ke khet mein khadi scarecrow jaisi lagti hai?}\\
@@ -166,6 +209,8 @@ Natural clips were sent out to Kavya, Debasmita, and Alehsan on Sunday Nov 8th.
 \textbf{C} & {\dev जिस केई मुकाबले मेरी momma, बाजरे केई खेत में खादी scarecrow जैसी लगती है?}\\
 \textbf{D} & {\dev जिसके मुकाबले मेरी मॉमा बाजरे के खेत में खड़ी scarecrow जैसी लगती है.}\\
 \end{tabular}
+
+\textbf{Listener's choice: B, D}
 
 \subsubsection*{3.\ \texttt{39\_train\_588\_5} (test) --- heavy code-switching}
 \begin{tabular}{@{}l p{0.9\textwidth}@{}}
@@ -176,6 +221,8 @@ Natural clips were sent out to Kavya, Debasmita, and Alehsan on Sunday Nov 8th.
 \textbf{D} & {\dev Don't be ridiculous, साहिल. एक party में जाने के लिए मैं ऐसी childish games नहीं खेलूंगी, excuse me.}\\
 \end{tabular}
 
+\textbf{Listener's choice: B, D}
+
 \subsubsection*{4.\ \texttt{80\_val\_18\_3} (dev) --- the versions disagree most}
 \begin{tabular}{@{}l p{0.9\textwidth}@{}}
 \textbf{O} & {\dev Thodi jidd karungi to candles free me de denge vo log.}\\
@@ -184,6 +231,8 @@ Natural clips were sent out to Kavya, Debasmita, and Alehsan on Sunday Nov 8th.
 \textbf{C} & {\dev थोड़ी जिद्द करूंगी टो candles free मे डीई डेंगे वो लॉग.}\\
 \textbf{D} & {\dev थोड़ी जित करूँगी, तो candles फ्री में दे देंगे वो लोग.}\\
 \end{tabular}
+
+\textbf{Listener's choice: B}
 
 \subsubsection*{5.\ \texttt{50\_train\_1574\_0} (test) --- possible wrong word in the original}
 \begin{tabular}{@{}l p{0.9\textwidth}@{}}
@@ -194,11 +243,25 @@ Natural clips were sent out to Kavya, Debasmita, and Alehsan on Sunday Nov 8th.
 \textbf{D} & {\dev सच बता, वो वाकर ही doctor है.}\\
 \end{tabular}
 
+\textbf{Listener's choice: A, B}
+
 \subsection*{A.3\quad Whisper-large-v3 mixed-script prompt (version D)}
 Full decoder prompt given to Whisper-large-v3 for every clip (124 tokens; the audio goes to the encoder separately; beam 5), verbatim:
 \begin{quote}\raggedright\hyphenpenalty=10000\exhyphenpenalty=10000
 \texttt{<|startofprev|>}{\dev\ हाँ यार, आज office में बहुत काम था, लेकिन meeting cancel हो गई. Actually मुझे लगा कि boss नाराज़ होंगे, पर सब ठीक-ठाक रहा. चलो, weekend पे movie देखते हैं, okay?}\allowbreak\texttt{<|startoftranscript|>}\allowbreak\texttt{<|hi|>}\allowbreak\texttt{<|transcribe|>}\allowbreak\texttt{<|notimestamps|>}
 \end{quote}
 Whisper writes its transcript after the last token.
+
+\subsection*{A.4\quad LLM transliteration prompt (version B)}
+Model: Claude Opus 5.5, run inside a Claude Code session (no API sampling settings). The same instruction was used for the original 100 clips and for the full 6{,}476-row table; it was applied to every utterance, verbatim:
+\begin{quote}\small\raggedright
+Convert the romanized Hindi-English transcript to Devanagari/English. Change script only. For each token: if it is an English word used as English in this utterance (including English interjections Oh/Ah/ahh/shh/hey/hello/okay, titles Mr/Mrs, kinship English words mom/momma/dad/daddy, and misspelled English words such as refree, reciever, sleevless), copy it exactly as written in Latin script. Otherwise (Hindi/Urdu words, Indian person names, Hindi interjections arey/oye/oho/hahaha) write the standard Devanagari spelling of the word that the romanization most plausibly represents in context (kaha -> {\dev कहा}, gaadi -> {\dev गाड़ी}, mein `in' -> {\dev में}, mein/mai/me `I' -> {\dev मैं}, ki conjunction -> {\dev कि}, ki possessive -> {\dev की}), with nukta and chandrabindu where standard. Do not correct, add, drop or reorder words; do not fix grammar (hai stays {\dev है} even where {\dev हैं} is expected); a romanized form that is not a real word is transliterated literally (diwalil -> {\dev दिवालिल}, hot `hota' -> {\dev होत}). Keep digits 0-9, punctuation and spacing unchanged.
+\end{quote}
+
+For the full table, the prompt added these rules and examples after the instruction, verbatim:
+\begin{quote}\small\raggedright
+Extra rules so the checker passes: one input word -> exactly one output word (do not split or merge words; keep hyphenated/apostrophe words as one token, e.g. ``I'll'' stays ``I'll'', ``middle-class'' stays ``middle-class'' if English); English tokens must be byte-identical to the input, including capitalisation and misspellings; keep every punctuation mark, ellipsis and digit exactly. Context-dependent examples: ``sir'' English in ``mat chabaaeye sir'' but {\dev सिर} (head) in ``mere sir mei dard''; ``use'' English in ``vah use karna'' but {\dev उसे} elsewhere; ``do'' English in ``opposites do attract'' but {\dev दो} in ``par do itna''. Example: ``Arey haan, Yad Aaya dryfruits ke boxes bate the!'' -> ``{\dev अरे हाँ, याद आया} dryfruits {\dev के} boxes {\dev बाँटे थे}!''
+\end{quote}
+The rest of that prompt only described the files: where to read the input rows, where to write the output, and how to run the checker. Each output was checked automatically: same number of words, English words, punctuation and digits identical to the input. Failing rows were redone. After the run, \emph{daddy} was set back to Latin in 13 rows (see ``Scaling B to the full transcript set'').
 
 \end{document}
